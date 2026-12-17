@@ -298,14 +298,12 @@
     chkBtn.disabled = true;
     chkBtn.textContent = "Проверяем…";
     var t0 = Date.now();
-    fetch("/whois-proxy?d=" + encodeURIComponent(full))
-      .then(function(r){ return r.json(); })
-      .then(function(data){
+    checkFree(full).then(function(free){
         var elapsed = Date.now() - t0;
         // минимальная задержка для UX
         var wait = Math.max(0, 700 - elapsed);
         setTimeout(function(){
-          if (data.free) {
+          if (free) {
             var price = PRICES[zone] ? PRICES[zone].price : 0;
             var hit = HITS.indexOf(zone) >= 0 ? '<div class="hint">Популярная зона</div>' : "";
             showResult("ok", "🎉 Домен <b>"+escapeHtml(name+"."+zone)+"</b> свободен!<div class=\"price\">"+price+" ₽ / год</div>"+hit+'<div class="hint">Зарегистрируем за вас — заполните заявку ниже.</div>');
@@ -324,16 +322,90 @@
       });
   });
 
+  // Проверка доступности через DNS-over-HTTPS (Google). Свободный домен =
+  // NXDOMAIN (нет NS-записей), занятый = Status 0 с NS-записями в ответе.
+  // DoH отдаёт CORS *, работает с обычных страниц GitHub Pages.
+  function checkFree(domain){
+    return fetch("https://dns.google/resolve?name=" + encodeURIComponent(domain) + "&type=NS")
+      .then(function(r){ if (!r.ok) throw new Error("dns " + r.status); return r.json(); })
+      .then(function(data){
+        if (data.Status === 3) return true;      // NXDOMAIN — домен свободен
+        if (data.Status === 0) {
+          var ns = (data.Answer || []).filter(function(a){ return a.type === 2; });
+          return ns.length === 0;                // нет NS — свободен
+        }
+        throw new Error("status " + data.Status);
+      });
+  }
+
+  // Полноценный punycode для кириллицы (.рф и другие IDN-зоны) без внешних библиотек
+  var punycodeBase36 = "abcdefghijklmnopqrstuvwxyz0123456789";
+  function punycodeEncode(input){
+    var output = [];
+    var n = 128, delta = 0, bias = 72;
+    var basic = input.match(/[\x00-\x7f]/g) || [];
+    var b = basic.length;
+    if (b > 0) output.push(basic.join(""));
+    if (b === input.length) return output.join("");
+    if (b > 0) output.push("-");
+    var i = b;
+    while (i < input.length){
+      var m = Infinity;
+      for (var j = 0; j < input.length; j++){
+        var c = input.charCodeAt(j);
+        if (c >= n && c < m) m = c;
+      }
+      delta += (m - n) * (i + 1);
+      n = m;
+      for (var k = 0; k < input.length; k++){
+        var cc = input.charCodeAt(k);
+        if (cc < n) { delta++; }
+        else if (cc === n){
+          var q = delta;
+          for (var kk = 0; ; kk += 36){
+            var t = kk <= bias ? 1 : (kk >= bias + 26 ? 26 : kk - bias);
+            if (q < t) break;
+            var digit = t + ((q - t) % (36 - t));
+            output.push(punycodeBase36[digit]);
+            q = Math.floor((q - t) / (36 - t));
+          }
+          output.push(punycodeBase36[q]);
+          bias = adapt(delta, i + 1, i === b);
+          delta = 0;
+          i++;
+        }
+      }
+      delta++;
+      n++;
+    }
+    return "xn--" + output.join("");
+  }
+  function adapt(delta, numpoints, firsttime){
+    delta = firsttime ? Math.floor(delta / 700) : Math.floor(delta / 2);
+    delta += Math.floor(delta / numpoints);
+    var k = 0;
+    while (delta > 455){
+      delta = Math.floor(delta / 35);
+      k += 36;
+    }
+    return k + Math.floor((36 * delta) / (delta + 38));
+  }
+
   function showResult(cls, html){
     resEl.className = "result show " + cls;
     resEl.innerHTML = html;
   }
 
-  // минимальный punycode (кириллица -> punycode) — для .рф и проверок
+  // кириллица -> punycode для .рф и проверок
   function punycode(s){
     if (/^[a-z0-9-]+$/.test(s)) return s;
-    // basic punycode for cyrillic (this is a compact implementation for the demo; real check goes through server)
-    return s;
+    // части, разделённые точками: домен верхнего уровня остаётся как есть,
+    // кириллические метки кодируются по RFC 3492
+    var labels = s.split(".");
+    for (var i = 0; i < labels.length; i++){
+      if (/[^\x00-\x7f]/.test(labels[i])) labels[i] = punycodeEncode(labels[i]);
+    }
+    return labels.join(".");
   }
 
   // Order form — классический POST через FormSubmit (без CORS)
