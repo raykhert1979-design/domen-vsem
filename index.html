@@ -212,20 +212,16 @@
       <h2>Заявка на домен</h2>
       <p class="sub">Заполните форму — мы зарегистрируем домен на вас и пришлём реквизиты для оплаты.</p>
       <div class="chosen" id="chosen"></div>
-      <form id="order-form" action="https://formsubmit.co/6423a985a51035b1f0a5e672daeba64b" method="POST">
-        <input type="hidden" name="_subject" value="Заявка на домен">
-        <input type="hidden" name="_captcha" value="false">
-        <input type="hidden" name="_template" value="table">
-        <input type="hidden" name="_next" value="https://domen-vsem.ru/?ok=1">
+      <form id="order-form" action="https://script.google.com/macros/s/AKfycbxDSeLkn00MoYvWsT52LcU-NByr-T3Gryb2zEDRPvgOTWaienutPl6BBiSOXZ8oZFCK/exec" method="POST">
         <label for="f-domain">Желаемый домен</label>
-        <input type="text" id="f-domain" name="Домен" placeholder="например, moy-biznes.ru" required>
+        <input type="text" id="f-domain" name="task" placeholder="например, moy-biznes.ru" required>
         <label for="f-name">Ваше имя</label>
-        <input type="text" id="f-name" name="Имя" placeholder="Иван" required>
+        <input type="text" id="f-name" name="name" placeholder="Иван" required>
         <label for="f-contact">Телефон или email</label>
-        <input type="text" id="f-contact" name="Контакт" placeholder="+7 ___ ___-__-__ или name@mail.ru" required>
+        <input type="text" id="f-contact" name="contact" placeholder="+7 ___ ___-__-__ или name@mail.ru" required>
         <button class="btn order-send" id="order-btn" type="submit">Отправить заявку</button>
       </form>
-      <div class="ok-msg" id="ok-msg">Заявка сформирована! Скопируйте текст ниже и отправьте его нам любым удобным способом (или нажмите «Открыть почту»).</div>
+      <div class="ok-msg" id="ok-msg" role="status"></div>
       <div class="form-note" id="form-note">Нажимая кнопку, вы соглашаетесь с обработкой персональных данных.</div>
     </div>
   </div>
@@ -423,7 +419,71 @@
     return labels.join(".");
   }
 
-  // Order form — классический POST через FormSubmit (без CORS)
+  // Order form — отправка в MAX через Apps Script Web App (мгновенно, без ПК)
+  var ORDER_ENDPOINT = "https://script.google.com/macros/s/AKfycbxDSeLkn00MoYvWsT52LcU-NByr-T3Gryb2zEDRPvgOTWaienutPl6BBiSOXZ8oZFCK/exec";
+  var orderForm = document.getElementById("order-form");
+  var orderBtn = document.getElementById("order-btn");
+  var orderOk = document.getElementById("ok-msg");
+  function orderMsg(text, isError){
+    orderOk.className = "ok-msg show";
+    if (isError) {
+      orderOk.style.background = "rgba(231,76,60,.12)";
+      orderOk.style.borderColor = "rgba(231,76,60,.4)";
+      orderOk.style.color = "#c0392b";
+    } else {
+      orderOk.style.background = "";
+      orderOk.style.borderColor = "";
+      orderOk.style.color = "";
+    }
+    orderOk.textContent = text;
+  }
+  if (orderForm) {
+    orderForm.addEventListener("submit", function(e){
+      e.preventDefault();
+      var fDomain = document.getElementById("f-domain");
+      var fName = document.getElementById("f-name");
+      var fContact = document.getElementById("f-contact");
+      var domain = fDomain.value.trim();
+      var name = fName.value.trim();
+      var contact = fContact.value.trim();
+      if (!domain || !name || !contact) {
+        orderMsg("Заполните все поля — домен, имя и контакт.", true);
+        return;
+      }
+      var data = {
+        name: name,
+        contact: contact,
+        task: "Домен: " + domain,
+        budget: "—",
+        comment: "Заказ регистрации домена на domen-vsem.ru",
+        utm: "domen-vsem.ru",
+        page: location.href,
+        sent: new Date().toISOString()
+      };
+      orderBtn.disabled = true;
+      orderBtn.textContent = "Отправляем…";
+      fetch(ORDER_ENDPOINT, {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        body: new URLSearchParams(data).toString()
+      }).then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json().catch(function(){ return {success: "true"}; });
+      }).then(function(res){
+        if (res && String(res.success) === "false") throw new Error(res.message || "not active");
+        orderMsg("Заявка отправлена! Мы свяжемся с вами в течение часа.", false);
+        orderForm.reset();
+        var chosen = document.getElementById("chosen");
+        if (chosen) { chosen.className = "chosen"; chosen.textContent = ""; }
+      }).catch(function(){
+        orderMsg("Не удалось отправить заявку. Напишите нам на rajhert2018@yandex.ru или попробуйте ещё раз.", true);
+      }).then(function(){
+        orderBtn.disabled = false;
+        orderBtn.textContent = "Отправить заявку";
+      });
+    });
+  }
+
   function selectChosen(dom){
     document.getElementById("chosen").innerHTML = "Вы выбрали: <b>"+escapeHtml(dom)+"</b>";
     document.getElementById("chosen").className = "chosen show";
