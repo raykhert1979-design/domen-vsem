@@ -195,7 +195,7 @@
       <div class="step">
         <div class="n">2</div>
         <h3>Заполните заявку</h3>
-        <p>Укажите имя домена, контакты и нажмите «Отправить заявку». Мы свяжемся с вами в течение часа.</p>
+        <p>Укажите имя домена, контакты и нажмите «Отправить заявку». Мы свяжемся с вами в ближайшее время.</p>
       </div>
       <div class="step">
         <div class="n">3</div>
@@ -471,7 +471,7 @@
         return r.json().catch(function(){ return {success: "true"}; });
       }).then(function(res){
         if (res && String(res.success) === "false") throw new Error(res.message || "not active");
-        orderMsg("Заявка отправлена! Мы свяжемся с вами в течение часа.", false);
+        orderMsg("Заявка отправлена! Мы свяжемся с вами в ближайшее время.", false);
         orderForm.reset();
         var chosen = document.getElementById("chosen");
         if (chosen) { chosen.className = "chosen"; chosen.textContent = ""; }
